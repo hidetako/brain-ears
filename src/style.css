@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #14171c;
   --panel: #1d2229;
   --line: #2c333d;
@@ -24,10 +25,22 @@ html, body {
 main {
   max-width: 460px;
   margin: 0 auto;
-  padding: 18px 20px 12px;
+  padding: 0 20px 10px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
+}
+
+/* いま鳴っている音と再生ボタンは、下へスクロールしても見えるようにする */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 0 4px;
+  background: var(--bg);
 }
 
 header { display: flex; align-items: baseline; justify-content: space-between; }
@@ -82,11 +95,13 @@ h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .02em; }
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 12px 14px;
+  padding: 10px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+.panel-head { display: flex; align-items: center; gap: 24px; min-height: 22px; }
+.panel-head h2 { width: 38px; flex: none; }
 h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 
 .row {
@@ -111,10 +126,10 @@ input[type="number"] {
   text-align: right;
 }
 
-.check { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
+.check { white-space: nowrap; display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
 .modes { display: flex; gap: 20px; }
-.hint { margin: -4px 0 0; color: var(--muted); font-size: 12px; }
+.hint { margin: -2px 0 0; color: var(--muted); font-size: 12px; }
 .panel.disabled .row { opacity: .45; }
 
 .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 2px 62px; }
@@ -124,6 +139,8 @@ input[type="number"] {
 #filePanel { display: flex; flex-direction: column; gap: 8px; }
 #filePanel[hidden] { display: none; }
 .file-row { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.file-row.drop { margin: 0 -6px; padding: 2px 6px; border-radius: 6px; }
+.file-row.dragover { outline: 2px dashed var(--accent); background: var(--bg); }
 .file-label { width: 44px; flex: none; }
 .file-name {
   flex: 1;

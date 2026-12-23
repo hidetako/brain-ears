@@ -22,7 +22,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # latest.yml まで揃っていれば公開済みとみなす (途中で失敗した Release は作り直す)
       - name: Check whether this version is already released
@@ -39,7 +39,7 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: steps.check.outputs.build == 'true'
         with:
           node-version: 22

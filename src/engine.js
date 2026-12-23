@@ -70,7 +70,9 @@
       this.files = { L: null, R: null }; // 登録された音声ファイル
       this.timer = null;
       this.playing = false;
-      this.swapped = false;
+      this.swapped = false; // いま耳に届いている状態
+      this.planned = false; // 予約済みの最後の入れ替えまで進んだ状態
+      this.pending = []; // 予約したが、まだ鳴っていない入れ替え { time, swapped, timer }
       this.nextSwapTime = 0;
       this.onSwap = null;
       this.onFileError = null;
@@ -130,7 +132,8 @@
       const wasPlaying = this.playing;
       if (wasPlaying) await this.stop();
       this.params.source = next;
-      if (wasPlaying) await this.start();
+      // ファイルが 1 つも無いまま無音で「再生中」にしない
+      if (wasPlaying && (next === 'tone' || this.hasFiles())) await this.start();
     }
 
     // side ('L' | 'R') のチャンネルに音声ファイル (Blob / File) を登録する
@@ -316,6 +319,7 @@
       master.gain.linearRampToValueAtTime(1, t + START_FADE);
 
       this.swapped = false;
+      this.planned = false;
       this.playing = true;
       this._rescheduleSwaps();
       this.timer = setInterval(() => this._tick(), TICK_MS);
@@ -327,6 +331,7 @@
       this.playing = false;
       clearInterval(this.timer);
       this.timer = null;
+      this._clearPending();
       const ctx = this.ctx;
       const { master } = this.nodes;
       const t = ctx.currentTime;
@@ -352,15 +357,26 @@
       await ctx.suspend();
     }
 
+    _clearPending() {
+      for (const p of this.pending) clearTimeout(p.timer);
+      this.pending = [];
+    }
+
     // 予約済みの入れ替えを取り消し、現在の設定で予約し直す
     _rescheduleSwaps() {
       const t = this.ctx.currentTime;
-      if (!this.params.swapEnabled) this._setSwapped(false); // 切ったら通常の左右へ戻す
+      // まだ始まっていない予約は無かったことにし、いま鳴っている状態を起点にする
+      const future = this.pending.find((p) => p.time > t);
+      let state = future ? !future.swapped : this.planned;
+      this._clearPending();
+      if (!this.params.swapEnabled) state = false; // 切ったら通常の左右へ戻す
+      this.planned = state;
+      this._setSwapped(state);
 
       // 途中の値を保ったまま、あるべき状態へ滑らかに寄せる
       for (const side of SIDES) {
         const ear = this.nodes[side];
-        const target = this.swapped ? 1 - ear.restS : ear.restS;
+        const target = state ? 1 - ear.restS : ear.restS;
         const param = ear.s.gain;
         if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t);
         else param.cancelScheduledValues(t);
@@ -375,12 +391,24 @@
 
     _tick() {
       if (!this.playing || !this.params.swapEnabled) return;
-      const horizon = this.ctx.currentTime + LOOKAHEAD;
-      while (this.nextSwapTime < horizon) {
-        const next = !this.swapped;
-        this._scheduleSwap(next, this.nextSwapTime);
-        this._setSwapped(next, this.nextSwapTime);
-        this.nextSwapTime += this.params.swapInterval;
+      const now = this.ctx.currentTime;
+      const interval = this.params.swapInterval;
+      // PC が重くて予約が間に合わなかった分は飛ばし、元の間隔のまま続ける
+      if (this.nextSwapTime < now) {
+        this.nextSwapTime += Math.ceil((now - this.nextSwapTime) / interval) * interval;
+      }
+      while (this.nextSwapTime < now + LOOKAHEAD) {
+        const time = this.nextSwapTime;
+        const swapped = !this.planned;
+        this._scheduleSwap(swapped, time);
+        this.planned = swapped;
+        const entry = { time, swapped };
+        entry.timer = setTimeout(() => {
+          this.pending = this.pending.filter((p) => p !== entry);
+          this._setSwapped(swapped);
+        }, Math.max(0, (time - now) * 1000));
+        this.pending.push(entry);
+        this.nextSwapTime += interval;
       }
     }
 
@@ -393,13 +421,9 @@
       }
     }
 
-    _setSwapped(swapped, time) {
+    _setSwapped(swapped) {
       this.swapped = swapped;
-      if (!this.onSwap) return;
-      const delay = time ? Math.max(0, (time - this.ctx.currentTime) * 1000) : 0;
-      setTimeout(() => {
-        if (this.playing) this.onSwap(swapped);
-      }, delay);
+      if (this.onSwap) this.onSwap(swapped);
     }
   }
 

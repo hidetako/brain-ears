@@ -106,13 +106,21 @@ function measure(page) {
   assert.ok(Math.abs(r - 500) < 1, `右耳の周波数: ${r}`);
   await app.close();
 
-  // 3 回目: ファイルが消えていたら登録が外れ、その旨が表示される
-  fs.rmSync(right);
+  // 3 回目: 左のファイルが消えていたら登録が外れ、右が復元された後もその旨が表示され続ける
+  fs.rmSync(left);
   app = await launch();
   page = await app.firstWindow();
   await page.waitForFunction(() => document.getElementById('fileHint').textContent.includes('見つかりません'));
-  assert.strictEqual(await page.textContent('#fileNameR'), '未登録');
-  assert.strictEqual(await page.textContent('#fileNameL'), '左の音声.wav');
+  await page.waitForFunction(() => document.getElementById('fileNameR').textContent === 'right-500.wav');
+  assert.ok((await page.textContent('#fileHint')).includes('「左の音声.wav」が見つかりません'));
+  assert.strictEqual(await page.textContent('#fileNameL'), '未登録');
+  await app.close();
+
+  // 4 回目: 外れた登録の知らせは繰り返さず、残った登録は失われない
+  app = await launch();
+  page = await app.firstWindow();
+  await page.waitForFunction(() => document.getElementById('fileNameR').textContent === 'right-500.wav');
+  assert.ok(!(await page.textContent('#fileHint')).includes('見つかりません'));
   await app.close();
 
   fs.rmSync(dir, { recursive: true, force: true });

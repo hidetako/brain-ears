@@ -107,7 +107,7 @@ const waitToggle = (page, text) =>
   assert.ok(!(await page.isVisible('#freqPanel')), '周波数パネルは隠れる');
   await page.click('#toggle');
   assert.strictEqual(await page.textContent('#toggle'), '再生');
-  assert.strictEqual(await page.textContent('#fileHint'), '音声ファイルを登録してください');
+  assert.ok((await page.textContent('#fileHint')).includes('ファイルを選択'));
 
   // 2) 左右に別々のファイルを登録
   await page.setInputFiles('#fileInputL', left);
@@ -209,7 +209,32 @@ const waitToggle = (page, text) =>
   await page.waitForFunction(() => document.getElementById('fileHint').textContent.includes('再生できない'));
   assert.strictEqual(await page.textContent('#fileNameR'), '未登録');
 
-  await page.click('#toggle');
+  const wavBytes = [...fs.readFileSync(left)];
+  await page.evaluate((b) => { window.__wav = new Blob([new Uint8Array(b)], { type: 'audio/wav' }); }, wavBytes);
+
+  // 12) ドロップで登録できる。行の外へのドロップは無視される
+  const drop = (selector) =>
+    page.evaluate((sel) => {
+      return Promise.resolve(window.__wav).then((blob) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File([blob], 'dropped.wav', { type: 'audio/wav' }));
+        const ev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+        document.querySelector(sel).dispatchEvent(ev);
+        return ev.defaultPrevented;
+      });
+    }, selector);
+  assert.ok(await drop('header'), '行の外でも既定の動作 (画面の置き換え) は止める');
+  assert.strictEqual(await page.textContent('#fileNameR'), '未登録');
+  await drop('.file-row.drop[data-side="R"]');
+  assert.strictEqual(await page.textContent('#fileNameR'), 'dropped.wav');
+  await page.waitForTimeout(600);
+  m = await measure(page);
+  near(m.R.freq, 300, 1, 'ドロップしたファイルが右耳で鳴る');
+
+  // 13) 再生中にファイルを両方解除すると停止する
+  await page.click('#fileClearL');
+  assert.strictEqual(await page.textContent('#toggle'), '停止');
+  await page.click('#fileClearR');
   await waitToggle(page, '再生');
   assert.deepStrictEqual(errors, [], `ページエラー: ${errors}`);
   await browser.close();

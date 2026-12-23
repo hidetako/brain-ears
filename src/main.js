@@ -12,8 +12,10 @@ const AUDIO_TYPES = {
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
+  '.mp4': 'audio/mp4',
   '.aac': 'audio/aac',
   '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg',
   '.opus': 'audio/ogg',
   '.flac': 'audio/flac',
   '.webm': 'audio/webm',
@@ -58,6 +60,8 @@ function createWindow() {
     },
   });
   Menu.setApplicationMenu(null);
+  // 画面が別のページやファイルに置き換わらないようにする
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'index.html'));
   win.on('closed', () => { win = null; });
 }

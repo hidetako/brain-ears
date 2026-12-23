@@ -8,6 +8,7 @@
 </head>
 <body>
   <main>
+    <div class="top">
     <header>
       <h1>Binaural Player</h1>
       <p class="note">ヘッドホン／イヤホンで使用してください</p>
@@ -28,9 +29,11 @@
       </div>
     </section>
 
-    <button id="toggle" class="play" type="button">再生</button>
+    <button id="toggle" class="play" type="button" title="スペースキーでも再生／停止できます">再生</button>
+    </div>
 
     <section class="panel">
+      <div class="panel-head">
       <h2>音源</h2>
       <div class="modes" role="radiogroup" aria-label="音源">
         <label class="check">
@@ -42,30 +45,32 @@
           音声ファイル
         </label>
       </div>
+      </div>
       <div id="filePanel" hidden>
-        <div class="file-row">
+        <div class="file-row drop" data-side="L">
           <span class="file-label">左ch</span>
           <span class="file-name" id="fileNameL"></span>
-          <button type="button" class="small" id="filePickL">選択</button>
-          <button type="button" class="small" id="fileClearL">解除</button>
+          <button type="button" class="small" id="filePickL" aria-label="左chのファイルを選択">選択</button>
+          <button type="button" class="small" id="fileClearL" aria-label="左chのファイルを解除">解除</button>
           <input type="file" id="fileInputL" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm" hidden>
         </div>
-        <div class="file-row">
+        <div class="file-row drop" data-side="R">
           <span class="file-label">右ch</span>
           <span class="file-name" id="fileNameR"></span>
-          <button type="button" class="small" id="filePickR">選択</button>
-          <button type="button" class="small" id="fileClearR">解除</button>
+          <button type="button" class="small" id="filePickR" aria-label="右chのファイルを選択">選択</button>
+          <button type="button" class="small" id="fileClearR" aria-label="右chのファイルを解除">解除</button>
           <input type="file" id="fileInputR" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm" hidden>
         </div>
         <div class="file-row">
-          <span class="hint" id="fileHint"></span>
+          <span class="hint" id="fileHint" role="status"></span>
           <button type="button" class="small" id="rewind">先頭に戻す</button>
         </div>
       </div>
     </section>
 
     <section class="panel">
-      <h2>音量（左右別）</h2>
+      <div class="panel-head">
+      <h2>音量</h2>
       <div class="modes" role="radiogroup" aria-label="音量の効かせ方">
         <label class="check">
           <input type="radio" name="volumeMode" value="ear">
@@ -76,23 +81,24 @@
           チャンネルに固定
         </label>
       </div>
+      </div>
       <p class="hint" id="volumeHint"></p>
       <div class="row">
         <label for="volL">左</label>
         <input type="range" id="volL" min="0" max="100" step="1">
-        <input type="number" id="volLNum" min="0" max="100" step="1">
+        <input type="number" id="volLNum" aria-label="左の音量（数値）" min="0" max="100" step="1">
         <span class="unit">%</span>
       </div>
       <div class="row">
         <label for="volBoth">両方</label>
         <input type="range" id="volBoth" min="0" max="100" step="1">
-        <input type="number" id="volBothNum" min="0" max="100" step="1">
+        <input type="number" id="volBothNum" aria-label="両方の音量（数値）" min="0" max="100" step="1">
         <span class="unit">%</span>
       </div>
       <div class="row">
         <label for="volR">右</label>
         <input type="range" id="volR" min="0" max="100" step="1">
-        <input type="number" id="volRNum" min="0" max="100" step="1">
+        <input type="number" id="volRNum" aria-label="右の音量（数値）" min="0" max="100" step="1">
         <span class="unit">%</span>
       </div>
     </section>
@@ -102,7 +108,7 @@
       <div class="row">
         <label for="diff">左右差</label>
         <input type="range" id="diff" min="0.5" max="20" step="0.1">
-        <input type="number" id="diffNum" min="0.5" max="20" step="0.1">
+        <input type="number" id="diffNum" aria-label="左右差（数値）" min="0.5" max="20" step="0.1">
         <span class="unit">Hz</span>
       </div>
       <div class="presets" data-key="diff" role="group" aria-label="左右差をまとめて切り替え">
@@ -117,7 +123,7 @@
       <div class="row">
         <label for="base">基準音</label>
         <input type="range" id="base" min="40" max="400" step="1">
-        <input type="number" id="baseNum" min="40" max="400" step="1">
+        <input type="number" id="baseNum" aria-label="基準音（数値）" min="40" max="400" step="1">
         <span class="unit">Hz</span>
       </div>
       <div class="presets" data-key="base" role="group" aria-label="基準音をまとめて切り替え">
@@ -141,7 +147,7 @@
       <div class="row">
         <label for="swapInterval">間隔</label>
         <input type="range" id="swapInterval" min="0.1" max="5" step="0.1">
-        <input type="number" id="swapIntervalNum" min="0.1" max="5" step="0.1">
+        <input type="number" id="swapIntervalNum" aria-label="入れ替え間隔（数値）" min="0.1" max="5" step="0.1">
         <span class="unit">秒</span>
       </div>
     </section>

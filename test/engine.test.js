@@ -221,6 +221,44 @@ const near = (actual, expected, tol, label) =>
   near(m.L.freq, 200, 0.5, '入れ替え解除後の左');
   near(m.R.freq, 210, 0.5, '入れ替え解除後の右');
 
+  // 8b) 入れ替えの予約直後に切っても、左右の表示が逆のまま残らない
+  for (let i = 0; i < 5; i++) {
+    await page.evaluate(async () => {
+      window.engine.setParams({ swapEnabled: true, swapInterval: 0.3 });
+      await new Promise((r) => setTimeout(r, 180));
+      window.engine.setParams({ swapEnabled: false });
+      await new Promise((r) => setTimeout(r, 350));
+    });
+    assert.strictEqual(await page.textContent('#freqL'), '200.0 Hz', '入れ替えを切った後の左耳の表示');
+  }
+
+  // 8c) 処理が 1.5 秒止まっても、入れ替えは元の間隔で続く
+  const resumed = await page.evaluate(async () => {
+    window.engine.setParams({ swapEnabled: true, swapInterval: 0.1 });
+    await new Promise((r) => setTimeout(r, 400));
+    const end = performance.now() + 1500;
+    while (performance.now() < end);
+    await new Promise((r) => setTimeout(r, 300));
+    window.__swaps = 0;
+    await new Promise((r) => setTimeout(r, 1000));
+    const n = window.__swaps;
+    window.engine.setParams({ swapEnabled: false });
+    return n;
+  });
+  assert.ok(resumed >= 8 && resumed <= 12, `停滞後の入れ替え回数: ${resumed}`);
+
+  // 8d) 数値欄を空にして確定すると元の値に戻る
+  await page.fill('#volLNum', '');
+  await page.dispatchEvent('#volLNum', 'change');
+  assert.strictEqual(await page.inputValue('#volLNum'), '60');
+
+  // 8e) スペースキーで停止・再生できる
+  await page.focus('#volL');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.getElementById('toggle').textContent === '再生');
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => document.getElementById('toggle').textContent === '停止');
+
   // 9) 停止、設定は再読み込み後も保持
   await page.click('#toggle');
   await page.waitForFunction(() => document.getElementById('toggle').textContent === '再生');

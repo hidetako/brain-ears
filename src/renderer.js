@@ -58,7 +58,9 @@
     const presets = document.querySelectorAll(`.presets[data-key="${key}"] button`);
     const showPresets = () => {
       for (const b of presets) {
-        b.classList.toggle('active', Number(b.dataset.value) === engine.params[key]);
+        const active = Number(b.dataset.value) === engine.params[key];
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
       }
     };
     const show = () => {
@@ -82,9 +84,9 @@
         show();
       });
     }
-    // 入力途中は書き換えず、確定時に範囲内へ丸める
+    // 入力途中は書き換えず、確定時に範囲内へ丸める。空のままなら元の値へ戻す
     num.addEventListener('change', () => {
-      apply(num.value);
+      if (num.value !== '') apply(num.value);
       show();
     });
     show();
@@ -102,6 +104,27 @@
   const sourceRadios = document.querySelectorAll('input[name="source"]');
   let fileMeta = { L: null, R: null }; // { name, path } 次回起動時の復元用
   let fileMessage = '';
+
+  const renderToggle = () => {
+    toggle.textContent = engine.playing ? '停止' : '再生';
+    toggle.classList.toggle('playing', engine.playing);
+  };
+
+  // 再生・停止・音源切り替えの最中は、重ねて操作できないようにする
+  let busy = false;
+  async function exclusive(action) {
+    if (busy) return;
+    busy = true;
+    const controls = [toggle, ...sourceRadios];
+    for (const c of controls) c.disabled = true;
+    try {
+      await action();
+    } finally {
+      busy = false;
+      for (const c of controls) c.disabled = false;
+      renderToggle();
+    }
+  }
 
   function saveFiles() {
     try {
@@ -124,12 +147,11 @@
     }
     $('rewind').disabled = !engine.hasFiles();
     $('fileHint').textContent =
-      fileMessage || (engine.hasFiles() ? '繰り返し再生します' : '音声ファイルを登録してください');
+      fileMessage || (engine.hasFiles() ? '繰り返し再生します' : 'ファイルを選択するか、上の行へドロップしてください');
     renderEars(engine.swapped);
   }
 
   function registerFile(side, blob, name, path) {
-    fileMessage = '';
     engine.setFile(side, blob, name);
     fileMeta[side] = { name, path: path || '' };
     saveFiles();
@@ -141,6 +163,14 @@
     fileMeta[side] = null;
     saveFiles();
     renderSource();
+    stopIfNoFiles();
+  }
+
+  // 鳴らすファイルが無くなったら、無音のまま「再生中」にせず停止する
+  function stopIfNoFiles() {
+    if (engine.playing && engine.params.source === 'file' && !engine.hasFiles()) {
+      exclusive(() => engine.stop());
+    }
   }
 
   engine.onFileError = (side, name) => {
@@ -148,7 +178,14 @@
     saveFiles();
     fileMessage = `「${name}」は再生できない形式です`;
     renderSource();
+    stopIfNoFiles();
   };
+
+  function chooseFile(side, file) {
+    const path = app && app.getPathForFile ? app.getPathForFile(file) : '';
+    fileMessage = '';
+    registerFile(side, file, file.name, path);
+  }
 
   for (const side of SIDES) {
     const input = $(`fileInput${side}`);
@@ -156,9 +193,7 @@
     input.addEventListener('change', () => {
       const file = input.files[0];
       input.value = ''; // 同じファイルを選び直せるようにする
-      if (!file) return;
-      const path = app && app.getPathForFile ? app.getPathForFile(file) : '';
-      registerFile(side, file, file.name, path);
+      if (file) chooseFile(side, file);
     });
     $(`fileClear${side}`).addEventListener('click', () => {
       fileMessage = '';
@@ -166,16 +201,35 @@
     });
   }
 
+  // ファイルのドラッグ＆ドロップ。行の外に落とされても画面がファイルに置き換わらないようにする
+  const dropRow = (e) => (e.target.closest ? e.target.closest('.file-row.drop') : null);
+  const markRow = (row) => {
+    for (const r of document.querySelectorAll('.file-row.drop')) {
+      r.classList.toggle('dragover', r === row);
+    }
+  };
+  document.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    const row = dropRow(e);
+    e.dataTransfer.dropEffect = row ? 'copy' : 'none';
+    markRow(row);
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) markRow(null);
+  });
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    markRow(null);
+    const row = dropRow(e);
+    const file = e.dataTransfer.files[0];
+    if (row && file) chooseFile(row.dataset.side, file);
+  });
+
   $('rewind').addEventListener('click', () => engine.rewind());
 
   for (const r of sourceRadios) {
     r.addEventListener('change', async () => {
-      toggle.disabled = true;
-      try {
-        await engine.setSource(r.value);
-      } finally {
-        toggle.disabled = false;
-      }
+      await exclusive(() => engine.setSource(r.value));
       save();
       renderSource();
     });
@@ -190,15 +244,24 @@
     } catch (_) {
       return;
     }
+    // 先に両方の登録を引き継ぐ (片方を読んでいる間に終了しても、もう片方を失わない)
     for (const side of SIDES) {
       const meta = saved && saved[side];
-      if (!meta || !meta.path || engine.files[side]) continue;
+      if (meta && meta.path && !fileMeta[side]) fileMeta[side] = meta;
+    }
+    const missing = [];
+    for (const side of SIDES) {
+      const meta = fileMeta[side];
+      if (!meta || engine.files[side]) continue;
       const data = await app.readAudioFile(meta.path);
-      if (engine.files[side]) continue; // 読み込み中に別のファイルが登録された
+      if (fileMeta[side] !== meta) continue; // 読み込み中に登録し直された・解除された
       if (data) {
         registerFile(side, new Blob([data.bytes], { type: data.type }), data.name, meta.path);
       } else {
-        fileMessage = `「${meta.name}」が見つかりません`;
+        fileMeta[side] = null;
+        saveFiles();
+        missing.push(`「${meta.name}」`);
+        fileMessage = `${missing.join('')}が見つかりません`;
         renderSource();
       }
     }
@@ -246,10 +309,6 @@
   restoreFiles();
 
   // ---- 再生 / 停止 ----
-  const renderToggle = () => {
-    toggle.textContent = engine.playing ? '停止' : '再生';
-    toggle.classList.toggle('playing', engine.playing);
-  };
   toggle.addEventListener('click', async () => {
     if (!engine.playing && engine.params.source === 'file' && !engine.hasFiles()) {
       fileMessage = '';
@@ -257,14 +316,15 @@
       $('filePickL').focus();
       return;
     }
-    toggle.disabled = true;
-    try {
-      if (engine.playing) await engine.stop();
-      else await engine.start();
-    } finally {
-      toggle.disabled = false;
-    }
-    renderToggle();
+    await exclusive(() => (engine.playing ? engine.stop() : engine.start()));
+  });
+
+  // スペースキーで再生 / 停止 (ボタンや選択肢の上では、それ自体の操作を優先する)
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target.closest('button, input[type="checkbox"], input[type="radio"]')) return;
+    e.preventDefault();
+    toggle.click();
   });
 
   // バージョン表示と更新状況 (Electron 上でのみ有効)
